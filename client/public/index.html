@@ -22,6 +22,7 @@
     <ul id="members"></ul>
     <h3>Sondage</h3>
     <div id="poll">Aucun sondage</div>
+    <p id="vote-message"></p>
   </div>
 
   <script src="http://localhost:3001/socket.io/socket.io.js"></script>
@@ -36,10 +37,24 @@
       const list = document.createElement("ul");
       for (const choice of poll.choices) {
         const li = document.createElement("li");
-        li.textContent = choice + " : " + results[choice];
+        li.textContent = choice + " : " + results[choice] + " ";
+        if (poll.open) {
+          const btn = document.createElement("button");
+          btn.textContent = "Voter";
+          btn.onclick = () => vote(poll.id, choice);
+          li.append(btn);
+        }
         list.append(li);
       }
       container.append(title, list);
+    }
+
+    function vote(pollId, choice) {
+      socket.emit("vote", { pollId, choice }, (reply) => {
+        document.querySelector("#vote-message").textContent = reply.ok
+          ? "Vote accepté pour " + choice
+          : "Vote refusé : " + reply.reason;
+      });
     }
 
     document.querySelector("#login").addEventListener("submit", (e) => {
@@ -63,8 +78,10 @@
           const btn = document.createElement("button");
           btn.textContent = room;
           btn.onclick = () => {
-            socket.emit("room:join", room);
             document.querySelector("#room").textContent = "Salle : " + room;
+            document.querySelector("#poll").textContent = "Aucun sondage";
+            document.querySelector("#vote-message").textContent = "";
+            socket.emit("room:join", room);
           };
           container.append(btn);
         }
@@ -78,6 +95,15 @@
           li.textContent = member;
           list.append(li);
         }
+      });
+
+      socket.on("poll:current", ({ poll, results }) => {
+        document.querySelector("#vote-message").textContent = "";
+        renderPoll(poll, results);
+      });
+
+      socket.on("poll:results", ({ poll, results }) => {
+        renderPoll(poll, results);
       });
 
       socket.on("poll:closed", ({ poll, results }) => {

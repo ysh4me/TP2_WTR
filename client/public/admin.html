@@ -47,7 +47,12 @@
     }
 
     function renderResults(poll, results) {
-      const container = document.querySelector("#results");
+      let container = document.querySelector("#results-" + poll.room);
+      if (!container) {
+        container = document.createElement("div");
+        container.id = "results-" + poll.room;
+        document.querySelector("#results").append(container);
+      }
       container.innerHTML = "";
       const title = document.createElement("p");
       title.textContent = poll.room + " : " + poll.question + (poll.open ? " (ouvert)" : " (clos)");
@@ -86,6 +91,14 @@
           option.textContent = room;
           select.append(option);
         }
+      });
+
+      adminSocket.on("poll:current", ({ poll, results }) => {
+        renderResults(poll, results);
+      });
+
+      adminSocket.on("poll:results", ({ poll, results }) => {
+        renderResults(poll, results);
       });
 
       adminSocket.on("poll:closed", ({ poll, results }) => {

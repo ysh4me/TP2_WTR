@@ -21,6 +21,11 @@ type PollInput = {
   choices: string[];
 };
 
+type VoteInput = {
+  pollId: number;
+  choice: string;
+};
+
 function findOpenPoll(room: string): Poll | undefined {
   return polls.find((poll) => poll.room === room && poll.open);
 }
@@ -96,6 +101,38 @@ io.on("connection", (socket) => {
       sendMembers(oldRoom);
     }
     sendMembers(room);
+
+    const openPoll = findOpenPoll(room);
+    if (openPoll) {
+      socket.emit("poll:current", { poll: openPoll, results: getResults(openPoll) });
+    }
+  });
+
+  socket.on("vote", ({ pollId, choice }: VoteInput, ack: (reply: Reply) => void) => {
+    const poll = polls.find((p) => p.id === pollId);
+    if (!poll) {
+      return ack({ ok: false, reason: "Sondage introuvable" });
+    }
+    if (!poll.open) {
+      return ack({ ok: false, reason: "Le sondage est clos" });
+    }
+    if (!poll.choices.includes(choice)) {
+      return ack({ ok: false, reason: "Choix inconnu" });
+    }
+    if (participant.room !== poll.room) {
+      return ack({ ok: false, reason: "Tu n'es pas dans la salle de ce sondage" });
+    }
+    const alreadyVoted = votes.some((vote) => vote.pollId === poll.id && vote.pseudo === participant.pseudo);
+    if (alreadyVoted) {
+      return ack({ ok: false, reason: "Tu as déjà voté" });
+    }
+
+    votes.push({ pollId: poll.id, pseudo: participant.pseudo, choice });
+    ack({ ok: true, poll });
+
+    const results = getResults(poll);
+    io.to(poll.room).emit("poll:results", { poll, results });
+    admin.emit("poll:results", { poll, results });
   });
 
   socket.on("disconnect", () => {
@@ -152,6 +189,10 @@ admin.on("connection", (socket) => {
     };
     polls.push(poll);
     ack({ ok: true, poll });
+
+    const results = getResults(poll);
+    io.to(room).emit("poll:current", { poll, results });
+    admin.emit("poll:current", { poll, results });
   });
 
   socket.on("poll:close", (room: string, ack: (reply: Reply) => void) => {
