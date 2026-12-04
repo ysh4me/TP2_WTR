@@ -7,5 +7,38 @@
 </head>
 <body>
   <h1>Espace animateur</h1>
+
+  <form id="login">
+    <input id="token" type="password" placeholder="Token animateur">
+    <button>Entrer</button>
+  </form>
+  <p id="error"></p>
+
+  <div id="app" hidden>
+    <p>Connecté en tant qu'animateur</p>
+  </div>
+
+  <script src="http://localhost:3001/socket.io/socket.io.js"></script>
+  <script>
+    let adminSocket = null;
+
+    document.querySelector("#login").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const token = document.querySelector("#token").value;
+
+      if (adminSocket) adminSocket.disconnect();
+      adminSocket = io("http://localhost:3001/admin", { auth: { token } });
+
+      adminSocket.on("connect", () => {
+        document.querySelector("#error").textContent = "";
+        document.querySelector("#login").hidden = true;
+        document.querySelector("#app").hidden = false;
+      });
+
+      adminSocket.on("connect_error", (err) => {
+        document.querySelector("#error").textContent = "Accès refusé : " + err.message;
+      });
+    });
+  </script>
 </body>
 </html>
