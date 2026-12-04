@@ -48,13 +48,45 @@ io.use((socket, next) => {
   next();
 });
 
+function sendMembers(room: string) {
+  const members: string[] = [];
+  for (const participant of participants.values()) {
+    if (participant.room === room) {
+      members.push(participant.pseudo);
+    }
+  }
+  io.to(room).emit("room:members", members);
+}
+
 io.on("connection", (socket) => {
   const pseudo = String(socket.handshake.auth.pseudo).trim();
-  participants.set(socket.id, { pseudo, room: null });
+  const participant: Participant = { pseudo, room: null };
+  participants.set(socket.id, participant);
   console.log("Connecté :", pseudo);
+
+  socket.emit("room:list", rooms);
+
+  socket.on("room:join", (room: string) => {
+    if (!rooms.includes(room) || participant.room === room) {
+      return;
+    }
+    const oldRoom = participant.room;
+    if (oldRoom) {
+      socket.leave(oldRoom);
+    }
+    participant.room = room;
+    socket.join(room);
+    if (oldRoom) {
+      sendMembers(oldRoom);
+    }
+    sendMembers(room);
+  });
 
   socket.on("disconnect", () => {
     participants.delete(socket.id);
+    if (participant.room) {
+      sendMembers(participant.room);
+    }
     console.log("Parti :", pseudo);
   });
 });

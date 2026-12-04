@@ -16,6 +16,10 @@
 
   <div id="app" hidden>
     <p id="status"></p>
+    <div id="rooms"></div>
+    <h2 id="room">Aucune salle</h2>
+    <h3>Présents</h3>
+    <ul id="members"></ul>
   </div>
 
   <script src="http://localhost:3001/socket.io/socket.io.js"></script>
@@ -34,6 +38,30 @@
         document.querySelector("#login").hidden = true;
         document.querySelector("#app").hidden = false;
         document.querySelector("#status").textContent = "Connecté en tant que " + pseudo;
+      });
+
+      socket.on("room:list", (rooms) => {
+        const container = document.querySelector("#rooms");
+        container.innerHTML = "";
+        for (const room of rooms) {
+          const btn = document.createElement("button");
+          btn.textContent = room;
+          btn.onclick = () => {
+            socket.emit("room:join", room);
+            document.querySelector("#room").textContent = "Salle : " + room;
+          };
+          container.append(btn);
+        }
+      });
+
+      socket.on("room:members", (members) => {
+        const list = document.querySelector("#members");
+        list.innerHTML = "";
+        for (const member of members) {
+          const li = document.createElement("li");
+          li.textContent = member;
+          list.append(li);
+        }
       });
 
       socket.on("connect_error", (err) => {
