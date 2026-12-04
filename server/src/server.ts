@@ -35,9 +35,26 @@ const io = new Server(server, {
   cors: { origin: "*" },
 });
 
+io.use((socket, next) => {
+  const pseudo = socket.handshake.auth.pseudo;
+  if (typeof pseudo !== "string" || pseudo.trim() === "") {
+    return next(new Error("Pseudo obligatoire"));
+  }
+  for (const participant of participants.values()) {
+    if (participant.pseudo === pseudo.trim()) {
+      return next(new Error("Pseudo déjà pris"));
+    }
+  }
+  next();
+});
+
 io.on("connection", (socket) => {
-  console.log("Connecté :", socket.id);
+  const pseudo = String(socket.handshake.auth.pseudo).trim();
+  participants.set(socket.id, { pseudo, room: null });
+  console.log("Connecté :", pseudo);
+
   socket.on("disconnect", () => {
-    console.log("Parti :", socket.id);
+    participants.delete(socket.id);
+    console.log("Parti :", pseudo);
   });
 });

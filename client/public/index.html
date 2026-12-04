@@ -7,14 +7,38 @@
 </head>
 <body>
   <h1>Sondages en direct</h1>
-  <p id="status">Connexion...</p>
+
+  <form id="login">
+    <input id="pseudo" placeholder="Ton pseudo">
+    <button>Se connecter</button>
+  </form>
+  <p id="error"></p>
+
+  <div id="app" hidden>
+    <p id="status"></p>
+  </div>
 
   <script src="http://localhost:3001/socket.io/socket.io.js"></script>
   <script>
-    const socket = io("http://localhost:3001");
+    let socket = null;
 
-    socket.on("connect", () => {
-      document.querySelector("#status").textContent = "Connecté : " + socket.id;
+    document.querySelector("#login").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pseudo = document.querySelector("#pseudo").value;
+
+      if (socket) socket.disconnect();
+      socket = io("http://localhost:3001", { auth: { pseudo } });
+
+      socket.on("connect", () => {
+        document.querySelector("#error").textContent = "";
+        document.querySelector("#login").hidden = true;
+        document.querySelector("#app").hidden = false;
+        document.querySelector("#status").textContent = "Connecté en tant que " + pseudo;
+      });
+
+      socket.on("connect_error", (err) => {
+        document.querySelector("#error").textContent = "Connexion refusée : " + err.message;
+      });
     });
   </script>
 </body>
