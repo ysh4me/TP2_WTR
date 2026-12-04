@@ -20,11 +20,27 @@
     <h2 id="room">Aucune salle</h2>
     <h3>Présents</h3>
     <ul id="members"></ul>
+    <h3>Sondage</h3>
+    <div id="poll">Aucun sondage</div>
   </div>
 
   <script src="http://localhost:3001/socket.io/socket.io.js"></script>
   <script>
     let socket = null;
+
+    function renderPoll(poll, results) {
+      const container = document.querySelector("#poll");
+      container.innerHTML = "";
+      const title = document.createElement("p");
+      title.textContent = poll.question + (poll.open ? "" : " (sondage clos, résultats finaux)");
+      const list = document.createElement("ul");
+      for (const choice of poll.choices) {
+        const li = document.createElement("li");
+        li.textContent = choice + " : " + results[choice];
+        list.append(li);
+      }
+      container.append(title, list);
+    }
 
     document.querySelector("#login").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -62,6 +78,10 @@
           li.textContent = member;
           list.append(li);
         }
+      });
+
+      socket.on("poll:closed", ({ poll, results }) => {
+        renderPoll(poll, results);
       });
 
       socket.on("connect_error", (err) => {

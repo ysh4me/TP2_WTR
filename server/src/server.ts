@@ -9,6 +9,22 @@ const polls: Poll[] = [];
 let nextPollId = 1;
 const votes: Vote[] = [];
 
+type Reply = {
+  ok: boolean;
+  reason?: string;
+  poll?: Poll;
+};
+
+type PollInput = {
+  room: string;
+  question: string;
+  choices: string[];
+};
+
+function findOpenPoll(room: string): Poll | undefined {
+  return polls.find((poll) => poll.room === room && poll.open);
+}
+
 function getResults(poll: Poll): Record<string, number> {
   const results: Record<string, number> = {};
   for (const choice of poll.choices) {
@@ -103,4 +119,50 @@ admin.use((socket, next) => {
 
 admin.on("connection", (socket) => {
   console.log("Animateur connecté :", socket.id);
+
+  socket.emit("room:list", rooms);
+
+  socket.on("poll:open", ({ room, question, choices }: PollInput, ack: (reply: Reply) => void) => {
+    if (!rooms.includes(room)) {
+      return ack({ ok: false, reason: "Salle inconnue" });
+    }
+    if (typeof question !== "string" || question.trim() === "") {
+      return ack({ ok: false, reason: "La question est vide" });
+    }
+    if (!Array.isArray(choices)) {
+      return ack({ ok: false, reason: "Choix invalides" });
+    }
+    const cleanChoices = choices.map((choice) => String(choice).trim()).filter((choice) => choice !== "");
+    if (cleanChoices.length < 2 || cleanChoices.length > 4) {
+      return ack({ ok: false, reason: "Il faut entre 2 et 4 choix" });
+    }
+    if (new Set(cleanChoices).size !== cleanChoices.length) {
+      return ack({ ok: false, reason: "Deux choix sont identiques" });
+    }
+    if (findOpenPoll(room)) {
+      return ack({ ok: false, reason: "Un sondage est déjà ouvert dans cette salle" });
+    }
+
+    const poll: Poll = {
+      id: nextPollId++,
+      room,
+      question: question.trim(),
+      choices: cleanChoices,
+      open: true,
+    };
+    polls.push(poll);
+    ack({ ok: true, poll });
+  });
+
+  socket.on("poll:close", (room: string, ack: (reply: Reply) => void) => {
+    const poll = findOpenPoll(room);
+    if (!poll) {
+      return ack({ ok: false, reason: "Aucun sondage ouvert dans cette salle" });
+    }
+    poll.open = false;
+    const results = getResults(poll);
+    io.to(room).emit("poll:closed", { poll, results });
+    admin.emit("poll:closed", { poll, results });
+    ack({ ok: true, poll });
+  });
 });

@@ -16,11 +16,49 @@
 
   <div id="app" hidden>
     <p>Connecté en tant qu'animateur</p>
+
+    <label>Salle <select id="room"></select></label>
+
+    <h2>Ouvrir un sondage</h2>
+    <form id="open">
+      <input id="question" placeholder="Question">
+      <input class="choice" placeholder="Choix 1">
+      <input class="choice" placeholder="Choix 2">
+      <input class="choice" placeholder="Choix 3">
+      <input class="choice" placeholder="Choix 4">
+      <button>Ouvrir</button>
+    </form>
+
+    <h2>Clore le sondage</h2>
+    <button id="close">Clore le sondage de la salle</button>
+
+    <p id="message"></p>
+
+    <h2>Résultats</h2>
+    <div id="results"></div>
   </div>
 
   <script src="http://localhost:3001/socket.io/socket.io.js"></script>
   <script>
     let adminSocket = null;
+
+    function showReply(reply, text) {
+      document.querySelector("#message").textContent = reply.ok ? text : "Refusé : " + reply.reason;
+    }
+
+    function renderResults(poll, results) {
+      const container = document.querySelector("#results");
+      container.innerHTML = "";
+      const title = document.createElement("p");
+      title.textContent = poll.room + " : " + poll.question + (poll.open ? " (ouvert)" : " (clos)");
+      const list = document.createElement("ul");
+      for (const choice of poll.choices) {
+        const li = document.createElement("li");
+        li.textContent = choice + " : " + results[choice];
+        list.append(li);
+      }
+      container.append(title, list);
+    }
 
     document.querySelector("#login").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -37,6 +75,41 @@
 
       adminSocket.on("connect_error", (err) => {
         document.querySelector("#error").textContent = "Accès refusé : " + err.message;
+      });
+
+      adminSocket.on("room:list", (rooms) => {
+        const select = document.querySelector("#room");
+        select.innerHTML = "";
+        for (const room of rooms) {
+          const option = document.createElement("option");
+          option.value = room;
+          option.textContent = room;
+          select.append(option);
+        }
+      });
+
+      adminSocket.on("poll:closed", ({ poll, results }) => {
+        renderResults(poll, results);
+      });
+    });
+
+    document.querySelector("#open").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const room = document.querySelector("#room").value;
+      const question = document.querySelector("#question").value;
+      const choices = [...document.querySelectorAll(".choice")]
+        .map((input) => input.value.trim())
+        .filter((choice) => choice !== "");
+
+      adminSocket.emit("poll:open", { room, question, choices }, (reply) => {
+        showReply(reply, "Sondage ouvert dans " + room);
+      });
+    });
+
+    document.querySelector("#close").addEventListener("click", () => {
+      const room = document.querySelector("#room").value;
+      adminSocket.emit("poll:close", room, (reply) => {
+        showReply(reply, "Sondage clos dans " + room);
       });
     });
   </script>
